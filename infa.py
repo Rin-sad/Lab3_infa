@@ -1,10 +1,9 @@
-"""Лабораторная работа № 3. Вариант 50 — моделирование лифта."""
 
 from time import perf_counter
 
 
 class MooreMachine:
-    """Автомат Мура: выход зависит только от текущего состояния."""
+
 
     def __init__(self):
         self.state = "STOP"
@@ -52,7 +51,6 @@ class MooreMachine:
 
 
 class MealyMachine:
-    """Автомат Мили: выход зависит от состояния и входного события."""
 
     def __init__(self):
         self.state = "STOP"
@@ -91,11 +89,8 @@ class MealyMachine:
 
 
 def measure_time(machine_class, events, repeats=20):
-    """Среднее время обработки последовательности событий.
+ 
 
-    Преобразование events в tuple позволяет безопасно передавать как список,
-    так и одноразовый генератор.
-    """
     if not isinstance(repeats, int) or isinstance(repeats, bool) or repeats <= 0:
         raise ValueError("Количество повторных прогонов должно быть положительным целым числом")
 
@@ -112,13 +107,6 @@ def measure_time(machine_class, events, repeats=20):
 
 
 class TuringMachine:
-    """Машина Тьюринга, моделирующая один маршрут лифта.
-
-    Головка находится на текущем этаже: движение вправо означает подъём,
-    движение влево — спуск. Ячейка ленты соответствует этажу; символ U или D
-    фиксирует направление, в котором лифт покинул этот этаж. Состояния UP_k
-    и DOWN_k хранят число оставшихся перемещений.
-    """
 
     BLANK = "_"
 
@@ -147,7 +135,7 @@ class TuringMachine:
         return "HALT"
 
     def _build_transitions(self):
-        """Строит таблицу правил для заданной последовательности перемещений."""
+
         rules = {}
 
         # Каждый переход вверх: записать U и переместить головку вправо.
@@ -172,7 +160,7 @@ class TuringMachine:
         return rules
 
     def run(self):
-        """Выполняет один полный маршрут и возвращает итоговые показатели."""
+
         while self.state != "HALT":
             if not 0 <= self.head < len(self.tape):
                 raise RuntimeError("Головка вышла за пределы подготовленной ленты")
@@ -207,7 +195,7 @@ class TuringMachine:
         }
 
     def format_tape(self):
-        """Возвращает только использованный участок ленты, выделяя головку."""
+ 
         used = [i for i, symbol in enumerate(self.tape) if symbol != self.BLANK]
         if not used:
             return "[_]"
@@ -222,7 +210,7 @@ class TuringMachine:
 
 
 def signed_floor(value):
-    """Форматирует смещение относительно начального этажа."""
+    
     return f"+{value}" if value > 0 else str(value)
 
 

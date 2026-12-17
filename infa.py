@@ -1,7 +1,10 @@
+"""Лабораторная работа № 3. Вариант 50 — моделирование лифта."""
+
 from time import perf_counter
 
 
 class MooreMachine:
+    """Автомат Мура: выход зависит только от текущего состояния."""
 
     def __init__(self):
         self.state = "STOP"
@@ -49,6 +52,7 @@ class MooreMachine:
 
 
 class MealyMachine:
+    """Автомат Мили: выход зависит от состояния и входного события."""
 
     def __init__(self):
         self.state = "STOP"
@@ -87,9 +91,15 @@ class MealyMachine:
 
 
 def measure_time(machine_class, events, repeats=20):
-    if repeats <= 0:
-        raise ValueError("Количество повторных прогонов должно быть положительным")
+    """Среднее время обработки последовательности событий.
 
+    Преобразование events в tuple позволяет безопасно передавать как список,
+    так и одноразовый генератор.
+    """
+    if not isinstance(repeats, int) or isinstance(repeats, bool) or repeats <= 0:
+        raise ValueError("Количество повторных прогонов должно быть положительным целым числом")
+
+    events = tuple(events)
     total_time = 0.0
     for _ in range(repeats):
         machine = machine_class()
@@ -102,56 +112,123 @@ def measure_time(machine_class, events, repeats=20):
 
 
 class TuringMachine:
+    """Машина Тьюринга, моделирующая один маршрут лифта.
 
+    Головка находится на текущем этаже: движение вправо означает подъём,
+    движение влево — спуск. Ячейка ленты соответствует этажу; символ U или D
+    фиксирует направление, в котором лифт покинул этот этаж. Состояния UP_k
+    и DOWN_k хранят число оставшихся перемещений.
+    """
 
-    def __init__(self, floors, direction):
-        if not isinstance(floors, int) or isinstance(floors, bool) or floors < 0:
-            raise ValueError("Количество этажей должно быть неотрицательным целым числом")
-        if direction not in ("+", "-"):
-            raise ValueError("Направление должно быть '+' или '-'")
+    BLANK = "_"
 
-        self.tape = [direction] + ["1"] * floors + ["_"]
-        self.head = 0
-        self.state = "START"
+    def __init__(self, up_floors, down_floors):
+        for value, name in ((up_floors, "Подъём"), (down_floors, "Спуск")):
+            if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+                raise ValueError(f"{name}: число этажей должно быть неотрицательным целым числом")
+
+        self.up_floors = up_floors
+        self.down_floors = down_floors
+        self.start_head = down_floors + 2
+        # Каждая ячейка ленты соответствует позиции лифта на отдельном этаже.
+        self.tape = [self.BLANK] * (self.start_head + up_floors + 3)
+        self.head = self.start_head
+        self.state = self._initial_state()
         self.steps = 0
-        self.transitions = {
-            ("START", "+"): ("+", 1, "MOVE_UP"),
-            ("START", "-"): ("-", 1, "MOVE_DOWN"),
-            ("MOVE_UP", "1"): ("1", 1, "MOVE_UP"),
-            ("MOVE_DOWN", "1"): ("1", 1, "MOVE_DOWN"),
-            ("MOVE_UP", "_"): ("_", 0, "HALT"),
-            ("MOVE_DOWN", "_"): ("_", 0, "HALT"),
-        }
+        self.up_completed = 0
+        self.down_completed = 0
+        self.transitions = self._build_transitions()
+
+    def _initial_state(self):
+        if self.up_floors > 0:
+            return f"UP_{self.up_floors}"
+        if self.down_floors > 0:
+            return f"DOWN_{self.down_floors}"
+        return "HALT"
+
+    def _build_transitions(self):
+        """Строит таблицу правил для заданной последовательности перемещений."""
+        rules = {}
+
+        # Каждый переход вверх: записать U и переместить головку вправо.
+        for remaining in range(self.up_floors, 0, -1):
+            state = f"UP_{remaining}"
+            if remaining > 1:
+                next_state = f"UP_{remaining - 1}"
+            elif self.down_floors > 0:
+                next_state = f"DOWN_{self.down_floors}"
+            else:
+                next_state = "HALT"
+            rules[(state, self.BLANK)] = ("U", 1, next_state)
+
+        # Каждый переход вниз: записать D и переместить головку влево.
+        # При спуске символ U заменяется на D, фиксируя обратное движение.
+        for remaining in range(self.down_floors, 0, -1):
+            state = f"DOWN_{remaining}"
+            next_state = f"DOWN_{remaining - 1}" if remaining > 1 else "HALT"
+            for symbol in (self.BLANK, "U", "D"):
+                rules[(state, symbol)] = ("D", -1, next_state)
+
+        return rules
 
     def run(self):
+        """Выполняет один полный маршрут и возвращает итоговые показатели."""
         while self.state != "HALT":
             if not 0 <= self.head < len(self.tape):
-                raise RuntimeError("Головка вышла за пределы ленты")
+                raise RuntimeError("Головка вышла за пределы подготовленной ленты")
 
             symbol = self.tape[self.head]
             rule = self.transitions.get((self.state, symbol))
             if rule is None:
                 raise RuntimeError(
-                    f"Нет правила для состояния {self.state} и символа {symbol}"
+                    f"Нет правила для состояния {self.state} и символа {symbol!r}"
                 )
 
-            new_symbol, move, new_state = rule
+            new_symbol, movement, new_state = rule
             self.tape[self.head] = new_symbol
-            self.head += move
+
+            if movement > 0:
+                self.up_completed += 1
+            elif movement < 0:
+                self.down_completed += 1
+
+            self.head += movement
             self.state = new_state
             self.steps += 1
 
         return {
-            "direction": "вверх" if self.tape[0] == "+" else "вниз",
-            "floors": self.tape.count("1"),
+            "up_floors": self.up_completed,
+            "down_floors": self.down_completed,
+            "total_floors": self.up_completed + self.down_completed,
+            "final_floor": self.head - self.start_head,
             "steps": self.steps,
-            "tape": "".join(self.tape),
+            "state": self.state,
+            "tape": self.format_tape(),
         }
+
+    def format_tape(self):
+        """Возвращает только использованный участок ленты, выделяя головку."""
+        used = [i for i, symbol in enumerate(self.tape) if symbol != self.BLANK]
+        if not used:
+            return "[_]"
+
+        left = min(min(used), self.head)
+        right = max(max(used), self.head)
+        cells = []
+        for index in range(left, right + 1):
+            symbol = self.tape[index]
+            cells.append(f"[{symbol}]" if index == self.head else symbol)
+        return " ".join(cells)
+
+
+def signed_floor(value):
+    """Форматирует смещение относительно начального этажа."""
+    return f"+{value}" if value > 0 else str(value)
 
 
 def main():
-
     demo_events = ["call_up", "arrived", "timer", "call_down", "arrived", "timer"]
+
     print("=== ДЕМОНСТРАЦИЯ АВТОМАТА МУРА ===")
     moore = MooreMachine()
     for event in demo_events:
@@ -161,7 +238,6 @@ def main():
     mealy = MealyMachine()
     for event in demo_events:
         print(f"Событие: {event:10} -> {mealy.process(event)}")
-
 
     base_events = ["call_up", "arrived", "timer", "call_down", "arrived", "timer"]
     events = (base_events * ((10000 + len(base_events) - 1) // len(base_events)))[:10000]
@@ -181,15 +257,18 @@ def main():
     else:
         print("В данном запуске время работы автоматов совпало.")
 
-
-    print("\n=== МАШИНА ТЬЮРИНГА ===")
-    for floors, direction in ((5, "+"), (3, "-")):
-        tm = TuringMachine(floors, direction)
-        result = tm.run()
-        print(f"Направление: {result['direction']}")
-        print(f"Количество пройденных этажей: {result['floors']}")
-        print(f"Количество шагов машины: {result['steps']}")
-        print(f"Лента после выполнения: {result['tape']}\n")
+    print("\n=== МАШИНА ТЬЮРИНГА: ОДИН МАРШРУТ ===")
+    print("Маршрут: сначала вверх на 5 этажей, затем вниз на 3 этажа")
+    tm = TuringMachine(up_floors=5, down_floors=3)
+    result = tm.run()
+    print("Перемещений вверх:", result["up_floors"])
+    print("Перемещений вниз:", result["down_floors"])
+    print("Всего пройдено этажных переходов:", result["total_floors"])
+    print("Итоговое положение относительно начального этажа:",
+          signed_floor(result["final_floor"]))
+    print("Количество шагов машины:", result["steps"])
+    print("Состояние после выполнения:", result["state"])
+    print("Лента (головка выделена квадратными скобками):", result["tape"])
 
 
 if __name__ == "__main__":
